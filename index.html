@@ -85,6 +85,24 @@
       pointer-events: none;
     }
     .record-message[hidden] { display: none; }
+    .shield-status {
+      position: absolute; z-index: 2; right: 17px; bottom: 11px; display: flex; align-items: center; gap: 7px;
+      padding: 6px 9px; border: 1px solid rgba(102, 241, 255, .42); border-radius: 8px;
+      background: rgba(6, 20, 34, .86); color: #b7f8ff; font-size: 9px; font-weight: 900;
+      letter-spacing: .1em; box-shadow: 0 0 14px rgba(76, 222, 255, .18);
+      animation: shield-status-glow 1.2s ease-in-out infinite alternate;
+    }
+    .shield-status[hidden] { display: none; }
+    .shield-status-icon {
+      width: 13px; height: 15px; border: 1px solid currentColor;
+      background: rgba(102, 241, 255, .18);
+      clip-path: polygon(50% 0, 100% 20%, 87% 75%, 50% 100%, 13% 75%, 0 20%);
+      filter: drop-shadow(0 0 5px #66f1ff);
+    }
+    .shield-status strong { color: var(--cyan); font-variant-numeric: tabular-nums; }
+    @keyframes shield-status-glow {
+      to { box-shadow: 0 0 20px rgba(76, 222, 255, .38); border-color: rgba(102, 241, 255, .7); }
+    }
     .hud-label { color: #8ba9ba; font-size: 9px; font-weight: 800; letter-spacing: .19em; }
     .hud-score { margin-top: 2px; color: white; font-size: 25px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; text-shadow: 0 0 17px rgba(76, 222, 255, .4); }
     .hud-right { text-align: right; }
@@ -214,6 +232,7 @@
       .hud { top: 10px; left: 12px; right: 12px; }
       .hud-score { font-size: 21px; }
       .status-line { left: 12px; bottom: 9px; }
+      .shield-status { right: 12px; bottom: 7px; }
       .footer { font-size: 8px; }
     }
     @media (hover: none) and (pointer: coarse) {
@@ -290,6 +309,9 @@
         </div>
         <div class="record-message" id="recordMessage" role="status" aria-live="polite" hidden>✦ NEW HIGH SCORE!</div>
         <div class="status-line"><span class="status-dot"></span><span id="status">CRYO SUIT ONLINE</span></div>
+        <div class="shield-status" id="shieldStatus" role="status" aria-live="polite" hidden>
+          <span class="shield-status-icon" aria-hidden="true"></span><span>SHIELD</span><strong id="shieldTime">6s</strong>
+        </div>
         <div class="overlay" id="overlay">
           <div class="overlay-card">
             <div class="eyebrow" id="overlayEyebrow">PERSONNEL // FIELD TEST 07</div>
@@ -325,6 +347,7 @@
           <div class="panel-title">CHAMBER GUIDE</div>
           <div class="legend">
             <div class="legend-row"><span class="legend-glyph">✦</span> Cryo cell <span class="keycap">+100</span></div>
+            <div class="legend-row"><span class="legend-glyph" style="color:#66f1ff">⬡</span> Shield power-up <span class="keycap">6 SEC</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ff9eae">◆</span> Ice shard <span class="keycap">DODGE</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ffd778">⬟</span> Heat vent <span class="keycap">DODGE</span></div>
           </div>
@@ -359,6 +382,8 @@
       var transitionLevel = document.getElementById("transitionLevel");
       var transitionLevelName = document.getElementById("transitionLevelName");
       var levelNumberNode = document.getElementById("levelNumber");
+      var shieldStatus = document.getElementById("shieldStatus");
+      var shieldTimeNode = document.getElementById("shieldTime");
       var scoreNode = document.getElementById("score");
       var bestNode = document.getElementById("best");
       var distanceNode = document.getElementById("distance");
@@ -378,6 +403,11 @@
       var recordMessageTimer = null;
       var recordMessageUntil = 0;
       var recordMessageRemaining = 0;
+      var shieldDuration = 6;
+      var shieldFadeDuration = .42;
+      var shieldRemaining = 0;
+      var shieldAge = 0;
+      var shieldFadeRemaining = 0;
       var distance = 0;
       var player = { x: W / 2, targetX: W / 2, velocityX: 0, y: 465, w: 38, h: 48, speed: 390, invuln: 0 };
       var levels = [
@@ -619,10 +649,31 @@
         if (runStartingBest > 0 && !recordAnnounced) announceRecord();
       }
 
+      function updateShieldStatus() {
+        var active = shieldRemaining > 0;
+        shieldStatus.hidden = !active;
+        if (!active) {
+          shieldStatus.style.animationPlayState = "";
+          return;
+        }
+        var seconds = Math.ceil(shieldRemaining) + "s";
+        if (shieldTimeNode.textContent !== seconds) shieldTimeNode.textContent = seconds;
+        var animationState = state === "playing" ? "running" : "paused";
+        if (shieldStatus.style.animationPlayState !== animationState) shieldStatus.style.animationPlayState = animationState;
+      }
+
+      function resetShield() {
+        shieldRemaining = 0;
+        shieldAge = 0;
+        shieldFadeRemaining = 0;
+        updateShieldStatus();
+      }
+
       function beginGame() {
         clearHeldControls();
         clearLevelTransition();
         resetRecordMessage();
+        resetShield();
         runStartingBest = best;
         recordAnnounced = false;
         score = 0;
@@ -661,6 +712,7 @@
         clearLevelTransition();
         checkHighScore();
         state = "over";
+        resetShield();
         syncPauseButton();
         statusNode.textContent = "SUIT SIGNAL LOST";
         tone(220, .65, "sawtooth", .055, .38);
@@ -685,6 +737,7 @@
         keys.right = false;
         state = "levelComplete";
         syncPauseButton();
+        updateShieldStatus();
         if (best > runStartingBest && !recordAnnounced) announceRecord();
         statusNode.textContent = level === levels.length ? "ALL SECTORS STABLE" : "SECTOR " + level + " STABLE";
         tone(660, .35, "sine", .05, 1.5);
@@ -712,6 +765,7 @@
         player.invuln = 1.2;
         state = "playing";
         syncPauseButton();
+        updateShieldStatus();
         statusNode.textContent = "SECTOR " + level + " // " + currentLevel().name;
         overlay.hidden = true;
         updateHud();
@@ -765,6 +819,7 @@
         }
         pausedStatus = statusNode.textContent;
         state = "paused";
+        updateShieldStatus();
         pausedAt = performance.now();
         syncPauseButton();
         statusNode.textContent = "RUN PAUSED";
@@ -782,6 +837,7 @@
         lastTime = performance.now();
         state = "playing";
         syncPauseButton();
+        updateShieldStatus();
         levelTransition.classList.remove("is-paused");
         levelTransition.style.animationPlayState = "running";
         levelNumberNode.style.animationPlayState = "running";
@@ -795,6 +851,7 @@
         clearHeldControls();
         clearLevelTransition();
         resetRecordMessage();
+        resetShield();
         state = "ready";
         pausedAt = 0;
         pausedDuration = 0;
@@ -842,10 +899,11 @@
 
       function spawn() {
         var x = 70 + Math.random() * (W - 140);
-        var isCell = Math.random() < .24;
-        var type = isCell ? "cell" : (Math.random() < .52 ? "shard" : "vent");
+        var typeRoll = Math.random();
+        var type = typeRoll < .1 ? "shield" : typeRoll < .34 ? "cell" : (Math.random() < .52 ? "shard" : "vent");
         var config = currentLevel();
-        objects.push({ x: x, y: -35, r: type === "cell" ? 13 : 17 + Math.random() * 8, type: type, spin: Math.random() * 6.28, speed: (180 + Math.min(160, levelElapsed * 5) + Math.random() * 65) * config.speed });
+        var radius = type === "cell" ? 13 : type === "shield" ? 16 : 17 + Math.random() * 8;
+        objects.push({ x: x, y: -35, r: radius, type: type, spin: Math.random() * 6.28, speed: (180 + Math.min(160, levelElapsed * 5) + Math.random() * 65) * config.speed });
       }
 
       function burst(x, y, color, count) {
@@ -864,6 +922,14 @@
         levelProgress += dt * (20 + Math.min(25, elapsed * .14));
         score += dt * 12;
         checkHighScore();
+        if (shieldRemaining > 0) {
+          shieldRemaining = Math.max(0, shieldRemaining - dt);
+          shieldAge += dt;
+          if (shieldRemaining === 0) shieldFadeRemaining = shieldFadeDuration;
+        } else if (shieldFadeRemaining > 0) {
+          shieldFadeRemaining = Math.max(0, shieldFadeRemaining - dt);
+        }
+        updateShieldStatus();
         var direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         player.targetX = Math.max(38, Math.min(W - 38, player.targetX + direction * player.speed * dt));
         var previousX = player.x;
@@ -890,6 +956,21 @@
               checkHighScore();
               burst(o.x, o.y, "#75f5ff", 14);
               tone(820, .18, "sine", .05, 1.65);
+              objects.splice(i, 1);
+              continue;
+            }
+            if (o.type === "shield") {
+              shieldRemaining = shieldDuration;
+              shieldAge = 0;
+              shieldFadeRemaining = 0;
+              updateShieldStatus();
+              burst(o.x, o.y, "#69f4ff", 18);
+              tone(740, .2, "sine", .045, 1.5);
+              objects.splice(i, 1);
+              continue;
+            }
+            if (shieldRemaining > 0) {
+              burst(o.x, o.y, "#69f4ff", 12);
               objects.splice(i, 1);
               continue;
             }
@@ -1005,6 +1086,42 @@
         ctx.shadowBlur = 0;
       }
 
+      function drawShield(time) {
+        if (shieldRemaining <= 0 && shieldFadeRemaining <= 0) return;
+        var activation = Math.min(1, shieldAge / .3);
+        var fade = shieldRemaining > 0 ? 1 : shieldFadeRemaining / shieldFadeDuration;
+        var opacity = activation * fade;
+        if (opacity <= 0) return;
+        var pulse = Math.sin(time * .008) * 2;
+        ctx.save();
+        ctx.translate(player.x, player.y + Math.sin(time * .006) * 2);
+        var aura = ctx.createRadialGradient(0, 0, 18, 0, 0, 48);
+        aura.addColorStop(0, "rgba(86, 238, 255, .02)");
+        aura.addColorStop(.7, "rgba(75, 214, 255, .2)");
+        aura.addColorStop(1, "rgba(75, 214, 255, 0)");
+        ctx.globalAlpha = .75 * opacity;
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 37 + pulse, 47 + pulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = .9 * opacity;
+        ctx.shadowColor = "#62efff";
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = "#a9fbff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 30 + pulse, 40 + pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = .55 * opacity;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([8, 7]);
+        ctx.lineDashOffset = -time * .018;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 35 - pulse, 45 - pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function drawPlayer(time) {
         if (state === "playing" && player.invuln > 0 && Math.floor(time / 75) % 2 === 0) return;
         var x = player.x;
@@ -1043,16 +1160,37 @@
       function drawObject(o) {
         ctx.save();
         ctx.translate(o.x, o.y);
-        var trailColor = o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : "rgba(255, 171, 116, .2)";
+        var trailColor = o.type === "shield" ? "rgba(102, 241, 255, .32)" : o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : "rgba(255, 171, 116, .2)";
         ctx.strokeStyle = trailColor;
-        ctx.lineWidth = o.type === "cell" ? 7 : 10;
+        ctx.lineWidth = o.type === "cell" ? 7 : o.type === "shield" ? 6 : 10;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(0, -o.r * 1.3);
         ctx.lineTo(0, -o.r * (2.6 + Math.min(1.6, o.speed / 300)));
         ctx.stroke();
         ctx.rotate(o.spin);
-        if (o.type === "cell") {
+        if (o.type === "shield") {
+          ctx.shadowColor = "#62efff";
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = "rgba(60, 211, 240, .7)";
+          ctx.strokeStyle = "#c9ffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -o.r);
+          ctx.quadraticCurveTo(o.r * .9, -o.r * .95, o.r * .82, -o.r * .5);
+          ctx.lineTo(o.r * .62, o.r * .22);
+          ctx.quadraticCurveTo(0, o.r * 1.12, -o.r * .62, o.r * .22);
+          ctx.lineTo(-o.r * .82, -o.r * .5);
+          ctx.quadraticCurveTo(-o.r * .9, -o.r * .95, 0, -o.r);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = "rgba(235, 255, 255, .85)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -o.r * .48); ctx.lineTo(0, o.r * .48);
+          ctx.moveTo(-o.r * .34, 0); ctx.lineTo(o.r * .34, 0);
+          ctx.stroke();
+        } else if (o.type === "cell") {
           ctx.shadowColor = "#79f5ff";
           ctx.shadowBlur = 20;
           ctx.fillStyle = "#7df6ff";
@@ -1106,6 +1244,7 @@
         }
         ctx.globalAlpha = 1;
         ctx.shadowBlur = 0;
+        drawShield(time);
         drawPlayer(time);
         if (state === "ready") {
           ctx.fillStyle = "rgba(108, 225, 255, .12)";
