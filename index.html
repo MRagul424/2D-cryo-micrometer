@@ -115,6 +115,14 @@
     }
     .secondary-button:hover { border-color: rgba(102, 241, 255, .65); color: white; }
     .secondary-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .final-score {
+      display: flex; flex-direction: column; gap: 4px; width: fit-content; margin: -5px auto 17px;
+      padding: 8px 20px; border: 1px solid rgba(102, 221, 255, .2); border-radius: 9px;
+      background: rgba(13, 31, 49, .72);
+    }
+    .final-score[hidden] { display: none; }
+    .final-score span { color: #91adbd; font-size: 9px; font-weight: 800; letter-spacing: .18em; }
+    .final-score strong { color: var(--cyan); font-size: 25px; font-variant-numeric: tabular-nums; letter-spacing: .08em; text-shadow: 0 0 14px rgba(76, 222, 255, .4); }
     .overlay-foot { margin-top: 13px; color: #748f9f; font-size: 9px; letter-spacing: .08em; }
     .side-panel { display: flex; flex-direction: column; gap: 12px; }
     .panel-card { padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -251,6 +259,7 @@
             <div class="eyebrow" id="overlayEyebrow">PERSONNEL // FIELD TEST 07</div>
             <h1 id="overlayTitle">THE COLD<br>RUN</h1>
             <p id="overlayCopy">The containment core is failing. Dodge falling ice, collect cryo cells, and survive the chamber.</p>
+            <div class="final-score" id="finalScore" hidden><span>FINAL SCORE</span><strong id="finalScoreValue"></strong></div>
             <div class="overlay-actions">
               <button class="primary-button" id="startButton" type="button">START GAME</button>
               <button class="secondary-button" id="mainMenuButton" type="button" hidden>MAIN MENU</button>
@@ -299,6 +308,8 @@
       var startButton = document.getElementById("startButton");
       var pauseButton = document.getElementById("pauseButton");
       var mainMenuButton = document.getElementById("mainMenuButton");
+      var finalScore = document.getElementById("finalScore");
+      var finalScoreValue = document.getElementById("finalScoreValue");
       var scoreNode = document.getElementById("score");
       var bestNode = document.getElementById("best");
       var distanceNode = document.getElementById("distance");
@@ -542,6 +553,7 @@
         document.getElementById("overlayCopy").textContent = "The containment core is failing. Dodge falling ice, collect cryo cells, and survive the chamber.";
         document.getElementById("overlayFoot").textContent = "MOVE: ← → OR A / D  •  TOUCH TO STEER";
         startButton.textContent = "START GAME";
+        finalScore.hidden = true;
         audioContext();
         tone(440, .22, "triangle", .045, 1.8);
         lastTime = performance.now();
@@ -560,9 +572,11 @@
         }
         updateHud();
         document.getElementById("overlayEyebrow").textContent = "MISSION FAILED // SIGNAL LOST";
-        document.getElementById("overlayTitle").innerHTML = "CRYO<br>BREACH";
-        document.getElementById("overlayCopy").textContent = "The chamber got the better of you. You scored " + formatScore(score) + " points and travelled " + Math.floor(distance) + " m.";
-        startButton.textContent = "RESTART RUN";
+        document.getElementById("overlayTitle").textContent = "GAME OVER";
+        document.getElementById("overlayCopy").textContent = "The chamber got the better of you. You travelled " + Math.floor(distance) + " m.";
+        finalScoreValue.textContent = formatScore(score);
+        finalScore.hidden = false;
+        startButton.textContent = "RESTART GAME";
         document.getElementById("overlayFoot").textContent = "YOUR BEST: " + formatScore(best) + "  •  KEEP MOVING";
         overlay.hidden = false;
       }
@@ -613,7 +627,7 @@
 
       function syncPauseButton() {
         pauseButton.hidden = state !== "playing";
-        mainMenuButton.hidden = state !== "paused";
+        mainMenuButton.hidden = state !== "paused" && state !== "over";
         pauseButton.textContent = "Ⅱ PAUSE";
         pauseButton.setAttribute("aria-label", "Pause game");
         pauseButton.setAttribute("aria-pressed", "false");
@@ -646,7 +660,7 @@
       }
 
       function returnToMainMenu() {
-        if (state !== "paused") return;
+        if (state !== "paused" && state !== "over") return;
         clearHeldControls();
         state = "ready";
         pausedAt = 0;
@@ -671,6 +685,7 @@
         document.getElementById("overlayCopy").textContent = "The containment core is failing. Dodge falling ice, collect cryo cells, and survive the chamber.";
         document.getElementById("overlayFoot").textContent = "MOVE: ← → OR A / D  •  TOUCH TO STEER";
         startButton.textContent = "START GAME";
+        finalScore.hidden = true;
         overlay.hidden = false;
         updateHud();
       }
