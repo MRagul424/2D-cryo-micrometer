@@ -77,6 +77,14 @@
     .pause-button:hover { border-color: rgba(102, 241, 255, .65); color: white; }
     .pause-button[hidden] { display: none; }
     .pause-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .record-message {
+      position: absolute; z-index: 4; top: 104px; left: 50%; transform: translateX(-50%);
+      padding: 8px 13px; border: 1px solid rgba(102, 241, 255, .48); border-radius: 8px;
+      background: rgba(6, 20, 34, .94); color: var(--cyan); font-size: 10px; font-weight: 900;
+      letter-spacing: .12em; white-space: nowrap; box-shadow: 0 0 18px rgba(76, 222, 255, .2);
+      pointer-events: none;
+    }
+    .record-message[hidden] { display: none; }
     .hud-label { color: #8ba9ba; font-size: 9px; font-weight: 800; letter-spacing: .19em; }
     .hud-score { margin-top: 2px; color: white; font-size: 25px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; text-shadow: 0 0 17px rgba(76, 222, 255, .4); }
     .hud-right { text-align: right; }
@@ -251,8 +259,9 @@
         <div class="hud">
           <div><div class="hud-label">SCORE</div><div class="hud-score" id="score">00000</div></div>
           <div class="hud-level" aria-label="Current level"><div class="hud-label">LEVEL</div><div class="hud-level-value"><span id="levelNumber">01</span><small id="levelName">EASY</small></div></div>
-          <div class="hud-right"><div class="hud-label">BEST RUN</div><div class="hud-best" id="best">00000</div></div>
+          <div class="hud-right"><div class="hud-label">HIGH SCORE</div><div class="hud-best" id="best">00000</div></div>
         </div>
+        <div class="record-message" id="recordMessage" role="status" aria-live="polite" hidden>✦ NEW HIGH SCORE!</div>
         <div class="status-line"><span class="status-dot"></span><span id="status">CRYO SUIT ONLINE</span></div>
         <div class="overlay" id="overlay">
           <div class="overlay-card">
@@ -310,6 +319,7 @@
       var mainMenuButton = document.getElementById("mainMenuButton");
       var finalScore = document.getElementById("finalScore");
       var finalScoreValue = document.getElementById("finalScoreValue");
+      var recordMessage = document.getElementById("recordMessage");
       var scoreNode = document.getElementById("score");
       var bestNode = document.getElementById("best");
       var distanceNode = document.getElementById("distance");
@@ -324,6 +334,11 @@
       var pausedDuration = 0;
       var score = 0;
       var best = Number(localStorage.getItem("cryoMicrometerBest") || 0);
+      var runStartingBest = best;
+      var recordAnnounced = false;
+      var recordMessageTimer = null;
+      var recordMessageUntil = 0;
+      var recordMessageRemaining = 0;
       var distance = 0;
       var player = { x: W / 2, targetX: W / 2, velocityX: 0, y: 465, w: 38, h: 48, speed: 390, invuln: 0 };
       var levels = [
@@ -527,8 +542,49 @@
         tempNode.textContent = "−" + Math.max(142, 196 - Math.floor(elapsed * .18)) + "°C";
       }
 
+      function startRecordMessageTimer() {
+        if (recordMessageRemaining <= 0) {
+          recordMessage.hidden = true;
+          return;
+        }
+        recordMessageUntil = performance.now() + recordMessageRemaining;
+        recordMessageTimer = window.setTimeout(function () {
+          recordMessage.hidden = true;
+          recordMessageTimer = null;
+          recordMessageRemaining = 0;
+        }, recordMessageRemaining);
+      }
+
+      function announceRecord() {
+        recordAnnounced = true;
+        if (recordMessageTimer !== null) window.clearTimeout(recordMessageTimer);
+        recordMessage.hidden = false;
+        recordMessageRemaining = 2600;
+        startRecordMessageTimer();
+      }
+
+      function resetRecordMessage() {
+        if (recordMessageTimer !== null) window.clearTimeout(recordMessageTimer);
+        recordMessageTimer = null;
+        recordMessageUntil = 0;
+        recordMessageRemaining = 0;
+        recordMessage.hidden = true;
+      }
+
+      function checkHighScore() {
+        var currentScore = Math.floor(score);
+        if (currentScore <= best) return;
+        best = currentScore;
+        localStorage.setItem("cryoMicrometerBest", String(best));
+        bestNode.textContent = formatScore(best);
+        if (runStartingBest > 0 && !recordAnnounced) announceRecord();
+      }
+
       function beginGame() {
         clearHeldControls();
+        resetRecordMessage();
+        runStartingBest = best;
+        recordAnnounced = false;
         score = 0;
         distance = 0;
         level = 1;
@@ -562,14 +618,12 @@
 
       function endGame() {
         clearHeldControls();
+        checkHighScore();
         state = "over";
         syncPauseButton();
         statusNode.textContent = "SUIT SIGNAL LOST";
         tone(220, .65, "sawtooth", .055, .38);
-        if (score > best) {
-          best = score;
-          localStorage.setItem("cryoMicrometerBest", String(best));
-        }
+        if (best > runStartingBest) announceRecord();
         updateHud();
         document.getElementById("overlayEyebrow").textContent = "MISSION FAILED // SIGNAL LOST";
         document.getElementById("overlayTitle").textContent = "GAME OVER";
@@ -582,6 +636,7 @@
       }
 
       function completeLevel() {
+        checkHighScore();
         clearHeldControls();
         levelProgress = currentLevel().target;
         updateHud();
@@ -589,6 +644,7 @@
         keys.right = false;
         state = "levelComplete";
         syncPauseButton();
+        if (best > runStartingBest && !recordAnnounced) announceRecord();
         statusNode.textContent = level === levels.length ? "ALL SECTORS STABLE" : "SECTOR " + level + " STABLE";
         tone(660, .35, "sine", .05, 1.5);
         burst(W / 2, H / 2, "#7cf5ff", 42);
@@ -600,11 +656,6 @@
         document.getElementById("overlayFoot").textContent = "SCORE " + formatScore(score) + "  •  BEST " + formatScore(Math.max(best, score));
         startButton.textContent = level === levels.length ? "PLAY AGAIN" : "NEXT LEVEL";
         overlay.hidden = false;
-        if (score > best) {
-          best = score;
-          localStorage.setItem("cryoMicrometerBest", String(best));
-          updateHud();
-        }
       }
 
       function startNextLevel() {
@@ -636,6 +687,11 @@
       function pauseGame() {
         if (state !== "playing") return;
         clearHeldControls();
+        if (recordMessageTimer !== null) {
+          window.clearTimeout(recordMessageTimer);
+          recordMessageTimer = null;
+          recordMessageRemaining = Math.max(0, recordMessageUntil - performance.now());
+        }
         pausedStatus = statusNode.textContent;
         state = "paused";
         pausedAt = performance.now();
@@ -655,6 +711,7 @@
         lastTime = performance.now();
         state = "playing";
         syncPauseButton();
+        startRecordMessageTimer();
         statusNode.textContent = pausedStatus;
         overlay.hidden = true;
       }
@@ -662,6 +719,7 @@
       function returnToMainMenu() {
         if (state !== "paused" && state !== "over") return;
         clearHeldControls();
+        resetRecordMessage();
         state = "ready";
         pausedAt = 0;
         pausedDuration = 0;
@@ -730,6 +788,7 @@
         distance += dt * (20 + Math.min(25, elapsed * .14));
         levelProgress += dt * (20 + Math.min(25, elapsed * .14));
         score += dt * 12;
+        checkHighScore();
         var direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         player.targetX = Math.max(38, Math.min(W - 38, player.targetX + direction * player.speed * dt));
         var previousX = player.x;
@@ -753,6 +812,7 @@
           if (dx * dx + dy * dy < radius * radius) {
             if (o.type === "cell") {
               score += 100;
+              checkHighScore();
               burst(o.x, o.y, "#75f5ff", 14);
               tone(820, .18, "sine", .05, 1.65);
               objects.splice(i, 1);
