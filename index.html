@@ -352,6 +352,7 @@
             <div class="legend-row"><span class="legend-glyph">✦</span> Cryo cell <span class="keycap">+100</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#66f1ff">⬡</span> Shield power-up <span class="keycap">6 SEC</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ff9eae">◆</span> Ice shard <span class="keycap">DODGE</span></div>
+            <div class="legend-row"><span class="legend-glyph" style="color:#b4c9ff">✧</span> Drifting crystal <span class="keycap">WATCH</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ffd778">⬟</span> Heat vent <span class="keycap">DODGE</span></div>
           </div>
         </div>
@@ -423,7 +424,7 @@
       };
       var levels = [
         { name: "EASY", target: 240, speed: .76, spawn: 1.22, minimumSpawn: .82 },
-        { name: "NORMAL", target: 270, speed: .88, spawn: 1.08, minimumSpawn: .72 },
+        { name: "CAVERN", target: 270, speed: .82, spawn: 1.12, minimumSpawn: .76 },
         { name: "MEDIUM", target: 300, speed: 1, spawn: .96, minimumSpawn: .64 },
         { name: "HARD", target: 330, speed: 1.12, spawn: .85, minimumSpawn: .56 },
         { name: "EXTREME", target: 360, speed: 1.25, spawn: .76, minimumSpawn: .48 }
@@ -934,9 +935,19 @@
         var x = 70 + Math.random() * (W - 140);
         var typeRoll = Math.random();
         var type = typeRoll < .1 ? "shield" : typeRoll < .34 ? "cell" : (Math.random() < .52 ? "shard" : "vent");
+        if (level === 2 && typeRoll >= .34 && typeRoll < .52) type = "drifter";
         var config = currentLevel();
-        var radius = type === "cell" ? 13 : type === "shield" ? 16 : 17 + Math.random() * 8;
-        objects.push({ x: x, y: -35, r: radius, type: type, spin: Math.random() * 6.28, speed: (180 + Math.min(160, levelElapsed * 5) + Math.random() * 65) * config.speed });
+        var radius = type === "cell" ? 13 : type === "shield" ? 16 : type === "drifter" ? 21 : 17 + Math.random() * 8;
+        var object = {
+          x: x, y: -35, r: radius, type: type, spin: Math.random() * 6.28,
+          speed: (180 + Math.min(160, levelElapsed * 5) + Math.random() * 65) * config.speed * (type === "drifter" ? 1.12 : 1)
+        };
+        if (type === "drifter") {
+          object.anchorX = x;
+          object.driftDistance = 48;
+          object.phase = Math.random() * 6.28;
+        }
+        objects.push(object);
       }
 
       function burst(x, y, color, count) {
@@ -1008,6 +1019,9 @@
         for (var i = objects.length - 1; i >= 0; i--) {
           var o = objects[i];
           o.y += o.speed * difficulty * dt;
+          if (o.type === "drifter") {
+            o.x = o.anchorX + Math.sin(levelElapsed * 2.2 + o.phase) * o.driftDistance;
+          }
           o.spin += dt * (o.type === "cell" ? 2 : 1.5);
           var dx = o.x - player.x;
           var dy = o.y - (player.y + 5);
@@ -1080,6 +1094,11 @@
       }
 
       function drawBackground(time) {
+        if (level === 2) {
+          drawCavernBackground(time);
+          return;
+        }
+
         var gradient = ctx.createLinearGradient(0, 0, 0, H);
         gradient.addColorStop(0, "#0b2031");
         gradient.addColorStop(.52, "#0a1928");
@@ -1138,6 +1157,92 @@
           var flake = snowflakes[snow];
           ctx.globalAlpha = .25 + Math.min(.5, flake.r * .15);
           ctx.fillStyle = "#d5f8ff";
+          ctx.shadowColor = "#8eeeff";
+          ctx.shadowBlur = flake.r > 1.8 ? 8 : 3;
+          ctx.beginPath();
+          ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+      }
+
+      function drawCavernBackground(time) {
+        var gradient = ctx.createLinearGradient(0, 0, 0, H);
+        gradient.addColorStop(0, "#10283b");
+        gradient.addColorStop(.55, "#0b2232");
+        gradient.addColorStop(1, "#071522");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, W, H);
+
+        var glow = ctx.createRadialGradient(W / 2, 270, 20, W / 2, 270, 440);
+        glow.addColorStop(0, "rgba(57, 177, 201, .2)");
+        glow.addColorStop(1, "rgba(5, 15, 26, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = "rgba(40, 100, 122, .16)";
+        ctx.beginPath();
+        ctx.moveTo(0, 74);
+        ctx.lineTo(92, 48); ctx.lineTo(156, 88); ctx.lineTo(232, 53);
+        ctx.lineTo(312, 94); ctx.lineTo(410, 58); ctx.lineTo(506, 91);
+        ctx.lineTo(598, 52); ctx.lineTo(684, 86); ctx.lineTo(770, 46);
+        ctx.lineTo(900, 80); ctx.lineTo(900, 0); ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(4, 17, 29, .72)";
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, H);
+        ctx.lineTo(74, H); ctx.lineTo(59, 492); ctx.lineTo(83, 440);
+        ctx.lineTo(60, 386); ctx.lineTo(78, 325); ctx.lineTo(51, 267);
+        ctx.lineTo(77, 208); ctx.lineTo(55, 152); ctx.lineTo(84, 99);
+        ctx.lineTo(61, 43); ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(W, 0); ctx.lineTo(W, H);
+        ctx.lineTo(W - 74, H); ctx.lineTo(W - 59, 492); ctx.lineTo(W - 83, 440);
+        ctx.lineTo(W - 60, 386); ctx.lineTo(W - 78, 325); ctx.lineTo(W - 51, 267);
+        ctx.lineTo(W - 77, 208); ctx.lineTo(W - 55, 152); ctx.lineTo(W - 84, 99);
+        ctx.lineTo(W - 61, 43); ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(99, 209, 224, .16)";
+        for (var icicle = 0; icicle < 9; icicle++) {
+          var icicleX = 105 + icicle * 88;
+          var icicleLength = 28 + (icicle % 3) * 13 + Math.sin(time * .001 + icicle) * 3;
+          ctx.beginPath();
+          ctx.moveTo(icicleX - 10, 0);
+          ctx.lineTo(icicleX + 8, 0);
+          ctx.lineTo(icicleX + 2, icicleLength);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = "rgba(112, 228, 238, .2)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(79, 0); ctx.lineTo(79, H);
+        ctx.moveTo(W - 79, 0); ctx.lineTo(W - 79, H);
+        ctx.stroke();
+
+        for (var crystal = 0; crystal < 5; crystal++) {
+          var crystalX = crystal % 2 === 0 ? 108 + crystal * 12 : W - 108 - crystal * 12;
+          var crystalY = 440 - (crystal % 3) * 27;
+          ctx.fillStyle = crystal % 2 === 0 ? "rgba(101, 218, 231, .28)" : "rgba(127, 176, 236, .25)";
+          ctx.beginPath();
+          ctx.moveTo(crystalX, crystalY - 30);
+          ctx.lineTo(crystalX + 12, crystalY);
+          ctx.lineTo(crystalX, crystalY + 27);
+          ctx.lineTo(crystalX - 12, crystalY);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        for (var snow = 0; snow < snowflakes.length; snow++) {
+          var flake = snowflakes[snow];
+          ctx.globalAlpha = .18 + Math.min(.38, flake.r * .12);
+          ctx.fillStyle = "#b8f5ff";
           ctx.shadowColor = "#8eeeff";
           ctx.shadowBlur = flake.r > 1.8 ? 8 : 3;
           ctx.beginPath();
@@ -1242,9 +1347,9 @@
       function drawObject(o) {
         ctx.save();
         ctx.translate(o.x, o.y);
-        var trailColor = o.type === "shield" ? "rgba(102, 241, 255, .32)" : o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : "rgba(255, 171, 116, .2)";
+        var trailColor = o.type === "shield" ? "rgba(102, 241, 255, .32)" : o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : o.type === "drifter" ? "rgba(180, 201, 255, .32)" : "rgba(255, 171, 116, .2)";
         ctx.strokeStyle = trailColor;
-        ctx.lineWidth = o.type === "cell" ? 7 : o.type === "shield" ? 6 : 10;
+        ctx.lineWidth = o.type === "cell" ? 7 : o.type === "shield" ? 6 : o.type === "drifter" ? 8 : 10;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(0, -o.r * 1.3);
@@ -1293,6 +1398,27 @@
           ctx.fill(); ctx.stroke();
           ctx.fillStyle = "rgba(235,252,255,.6)";
           ctx.beginPath(); ctx.moveTo(-o.r * .8, -o.r); ctx.lineTo(o.r * .2, -o.r * .7); ctx.lineTo(-o.r * .3, 0); ctx.closePath(); ctx.fill();
+        } else if (o.type === "drifter") {
+          ctx.shadowColor = "#a9c8ff";
+          ctx.shadowBlur = 20;
+          ctx.fillStyle = "#8ab8d5";
+          ctx.strokeStyle = "#e1f4ff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-o.r * .55, -o.r);
+          ctx.lineTo(o.r * .35, -o.r * .72);
+          ctx.lineTo(o.r, o.r * .15);
+          ctx.lineTo(o.r * .58, o.r);
+          ctx.lineTo(-o.r * .38, o.r * .8);
+          ctx.lineTo(-o.r, -o.r * .12);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = "rgba(241, 251, 255, .8)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-o.r * .42, -o.r * .12); ctx.lineTo(o.r * .45, o.r * .16);
+          ctx.moveTo(-o.r * .08, -o.r * .6); ctx.lineTo(o.r * .12, o.r * .64);
+          ctx.stroke();
         } else {
           ctx.shadowColor = "#ff9d73";
           ctx.shadowBlur = 16;
