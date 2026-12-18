@@ -680,7 +680,7 @@
         updateShieldStatus();
       }
 
-      function beginGame() {
+      function beginGame(startingLevel) {
         clearHeldControls();
         clearLevelTransition();
         resetRecordMessage();
@@ -689,7 +689,7 @@
         recordAnnounced = false;
         score = 0;
         distance = 0;
-        level = 1;
+        level = startingLevel || 1;
         levelProgress = 0;
         levelElapsed = 0;
         elapsed = 0;
@@ -740,7 +740,7 @@
         document.getElementById("overlayCopy").textContent = "The chamber got the better of you. You travelled " + Math.floor(distance) + " m.";
         finalScoreValue.textContent = formatScore(score);
         finalScore.hidden = false;
-        startButton.textContent = "RESTART GAME";
+        startButton.textContent = "RESTART LEVEL";
         document.getElementById("overlayFoot").textContent = "YOUR BEST: " + formatScore(best) + "  •  KEEP MOVING";
         overlay.hidden = false;
       }
@@ -912,6 +912,10 @@
       function primaryAction() {
         if (state === "paused") {
           resumeGame();
+          return;
+        }
+        if (state === "over") {
+          beginGame(level);
           return;
         }
         if (state === "levelComplete" && level < levels.length) {
