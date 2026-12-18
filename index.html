@@ -121,6 +121,13 @@
     .hud-coin-count { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: #ffe28c; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-shadow: 0 0 9px rgba(255, 210, 105, .35); }
     .hud-coin-icon { font-size: 12px; line-height: 1; }
     .hud-coin-count strong { font-size: 11px; font-variant-numeric: tabular-nums; }
+    .health-indicator { display: flex; align-items: center; gap: 6px; width: 118px; margin-top: 7px; color: #a9c5d4; }
+    .health-label { font-size: 8px; font-weight: 800; letter-spacing: .1em; }
+    .health-track { flex: 1; min-width: 32px; height: 7px; overflow: hidden; border: 1px solid rgba(123, 194, 212, .25); border-radius: 6px; background: rgba(15, 36, 51, .9); }
+    .health-fill { width: 100%; height: 100%; border-radius: inherit; background-color: #59e2d0; box-shadow: 0 0 8px rgba(89, 226, 208, .55); transition: width .36s cubic-bezier(.22, .7, .25, 1), background-color .24s ease, box-shadow .24s ease; }
+    .health-fill.is-warning { background-color: #ffd778; box-shadow: 0 0 8px rgba(255, 215, 120, .5); }
+    .health-fill.is-critical { background-color: #ff7187; box-shadow: 0 0 9px rgba(255, 113, 135, .65); }
+    .health-value { color: #d6e8ef; font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .hud-right { text-align: right; }
     .hud-best { color: #b5d8e6; font-size: 12px; font-weight: 700; }
     .hud-level {
@@ -326,6 +333,11 @@
             <div class="hud-label">SCORE</div>
             <div class="hud-score" id="score">00000</div>
             <div class="hud-coin-count" aria-label="Coins collected"><span class="hud-coin-icon" aria-hidden="true">◉</span><span>COINS</span><strong id="coinCount">0</strong></div>
+            <div class="health-indicator" id="healthMeter" role="meter" aria-label="Suit health" aria-valuemin="0" aria-valuemax="3" aria-valuenow="3" aria-valuetext="3 of 3">
+              <span class="health-label">HEALTH</span>
+              <div class="health-track"><div class="health-fill" id="healthFill"></div></div>
+              <strong class="health-value" id="healthValue">3/3</strong>
+            </div>
           </div>
           <div class="hud-level" aria-label="Current level"><div class="hud-label">LEVEL</div><div class="hud-level-value"><span id="levelNumber">01</span><small id="levelName">EASY</small></div></div>
           <div class="hud-right"><div class="hud-label">HIGH SCORE</div><div class="hud-best" id="best">00000</div></div>
@@ -427,6 +439,9 @@
       var invincibilityTimeNode = document.getElementById("invincibilityTime");
       var scoreNode = document.getElementById("score");
       var coinCountNode = document.getElementById("coinCount");
+      var healthMeter = document.getElementById("healthMeter");
+      var healthFill = document.getElementById("healthFill");
+      var healthValueNode = document.getElementById("healthValue");
       var bestNode = document.getElementById("best");
       var distanceNode = document.getElementById("distance");
       var meterFill = document.getElementById("meterFill");
@@ -440,6 +455,8 @@
       var pausedDuration = 0;
       var score = 0;
       var coinCount = 0;
+      var maxHealth = 3;
+      var health = maxHealth;
       var best = Number(localStorage.getItem("cryoMicrometerBest") || 0);
       var runStartingBest = best;
       var recordAnnounced = false;
@@ -666,6 +683,16 @@
         tempNode.textContent = "−" + Math.max(142, 196 - Math.floor(elapsed * .18)) + "°C";
       }
 
+      function updateHealthHud() {
+        var healthText = health + "/" + maxHealth;
+        healthFill.style.width = health / maxHealth * 100 + "%";
+        healthFill.classList.toggle("is-warning", health === 2);
+        healthFill.classList.toggle("is-critical", health <= 1);
+        healthValueNode.textContent = healthText;
+        healthMeter.setAttribute("aria-valuenow", String(health));
+        healthMeter.setAttribute("aria-valuetext", health + " of " + maxHealth);
+      }
+
       function startRecordMessageTimer() {
         if (recordMessageRemaining <= 0) {
           recordMessage.hidden = true;
@@ -741,6 +768,8 @@
         recordAnnounced = false;
         score = 0;
         coinCount = 0;
+        health = maxHealth;
+        updateHealthHud();
         distance = 0;
         level = startingLevel || 1;
         levelProgress = 0;
@@ -790,7 +819,7 @@
         updateHud();
         document.getElementById("overlayEyebrow").textContent = "MISSION FAILED // SIGNAL LOST";
         document.getElementById("overlayTitle").textContent = "GAME OVER";
-        document.getElementById("overlayCopy").textContent = "The chamber got the better of you. You travelled " + Math.floor(distance) + " m.";
+        document.getElementById("overlayCopy").textContent = "Your suit's health is depleted. You travelled " + Math.floor(distance) + " m.";
         finalScoreValue.textContent = formatScore(score);
         finalScore.hidden = false;
         startButton.textContent = "RESTART LEVEL";
@@ -933,6 +962,8 @@
         pausedDuration = 0;
         score = 0;
         coinCount = 0;
+        health = maxHealth;
+        updateHealthHud();
         distance = 0;
         level = 1;
         levelProgress = 0;
@@ -1131,11 +1162,22 @@
               objects.splice(i, 1);
               continue;
             }
-            if (player.invuln <= 0) {
-              burst(player.x, player.y, "#ff719f", 22);
+            if (player.invuln > 0) {
+              burst(o.x, o.y, "#8ddfff", 12);
+              objects.splice(i, 1);
+              continue;
+            }
+            health = Math.max(0, health - 1);
+            player.invuln = 1.2;
+            updateHealthHud();
+            burst(player.x, player.y, "#ff719f", 22);
+            objects.splice(i, 1);
+            if (health === 0) {
               endGame();
               return;
             }
+            tone(300, .12, "sawtooth", .035, .7);
+            continue;
           }
           if (o.y > H + 40) objects.splice(i, 1);
         }
