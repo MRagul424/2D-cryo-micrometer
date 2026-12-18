@@ -385,6 +385,7 @@
             <div class="final-score" id="finalScore" hidden><span>FINAL SCORE</span><strong id="finalScoreValue"></strong></div>
             <div class="overlay-actions">
               <button class="primary-button" id="startButton" type="button">START GAME</button>
+              <button class="secondary-button" id="pauseRestartButton" type="button" hidden>RESTART LEVEL</button>
               <button class="secondary-button" id="mainMenuButton" type="button" hidden>MAIN MENU</button>
             </div>
             <div class="overlay-foot" id="overlayFoot">MOVE: ← → / A / D &nbsp; • &nbsp; JUMP: SPACE / ↑</div>
@@ -445,6 +446,7 @@
       var startButton = document.getElementById("startButton");
       var pauseButton = document.getElementById("pauseButton");
       var jumpButton = document.getElementById("jumpButton");
+      var pauseRestartButton = document.getElementById("pauseRestartButton");
       var mainMenuButton = document.getElementById("mainMenuButton");
       var finalScore = document.getElementById("finalScore");
       var finalScoreValue = document.getElementById("finalScoreValue");
@@ -972,6 +974,7 @@
 
       function syncPauseButton() {
         pauseButton.hidden = state !== "playing";
+        pauseRestartButton.hidden = state !== "paused";
         mainMenuButton.hidden = state !== "paused" && state !== "over";
         pauseButton.textContent = "Ⅱ PAUSE";
         pauseButton.setAttribute("aria-label", "Pause game");
@@ -1084,6 +1087,9 @@
       startButton.addEventListener("click", primaryAction);
       pauseButton.addEventListener("click", function () {
         if (state === "playing") pauseGame();
+      });
+      pauseRestartButton.addEventListener("click", function () {
+        if (state === "paused") beginGame(level);
       });
       mainMenuButton.addEventListener("click", returnToMainMenu);
 
