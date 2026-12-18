@@ -199,6 +199,7 @@
       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     }
     .control-button:active, .control-button.active { background: rgba(31, 118, 157, .7); transform: translateY(1px); }
+    .jump-button { font-size: 11px; font-weight: 900; letter-spacing: .08em; touch-action: manipulation; }
     .footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: #607989; font-size: 9px; letter-spacing: .09em; }
     .footer strong { color: #8daaba; font-weight: 700; }
     .shell.is-fullscreen:fullscreen, .shell.is-fullscreen:-webkit-full-screen {
@@ -255,7 +256,9 @@
       .overlay-card { padding: 18px 16px; }
       .footer span:last-child { text-align: right; }
       .hud-level-value { font-size: 13px; }
-      .control-button { width: 112px; height: 66px; }
+      .mobile-controls { gap: 6px; }
+      .control-button { flex: 1 1 0; width: auto; max-width: 112px; height: 66px; }
+      .jump-button { flex: 0 0 64px; width: 64px; }
     }
     @media (max-height: 500px) and (orientation: landscape) {
       .shell { width: 100%; padding: 8px 12px; }
@@ -322,7 +325,7 @@
               <button class="primary-button" id="startButton" type="button">START GAME</button>
               <button class="secondary-button" id="mainMenuButton" type="button" hidden>MAIN MENU</button>
             </div>
-            <div class="overlay-foot" id="overlayFoot">MOVE: ← → OR A / D &nbsp; • &nbsp; TOUCH TO STEER</div>
+            <div class="overlay-foot" id="overlayFoot">MOVE: ← → / A / D &nbsp; • &nbsp; JUMP: SPACE / ↑</div>
           </div>
         </div>
         <div class="level-transition" id="levelTransition" role="status" aria-live="polite" hidden>
@@ -360,6 +363,7 @@
 
     <div class="mobile-controls" aria-label="Touch controls">
       <button class="control-button" id="leftButton" type="button" aria-label="Move left">◀</button>
+      <button class="control-button jump-button" id="jumpButton" type="button" aria-label="Jump">JUMP</button>
       <button class="control-button" id="rightButton" type="button" aria-label="Move right">▶</button>
     </div>
     <footer class="footer"><span><strong>SECTOR 07</strong> &nbsp; // &nbsp; GLACIER RESEARCH FACILITY</span><span>SUIT TEMP: <strong id="temp">−196°C</strong></span></footer>
@@ -374,6 +378,7 @@
       var overlay = document.getElementById("overlay");
       var startButton = document.getElementById("startButton");
       var pauseButton = document.getElementById("pauseButton");
+      var jumpButton = document.getElementById("jumpButton");
       var mainMenuButton = document.getElementById("mainMenuButton");
       var finalScore = document.getElementById("finalScore");
       var finalScoreValue = document.getElementById("finalScoreValue");
@@ -403,13 +408,19 @@
       var recordMessageTimer = null;
       var recordMessageUntil = 0;
       var recordMessageRemaining = 0;
+      var groundY = 465;
+      var gravity = 1550;
       var shieldDuration = 6;
       var shieldFadeDuration = .42;
       var shieldRemaining = 0;
       var shieldAge = 0;
       var shieldFadeRemaining = 0;
       var distance = 0;
-      var player = { x: W / 2, targetX: W / 2, velocityX: 0, y: 465, w: 38, h: 48, speed: 390, invuln: 0 };
+      var player = {
+        x: W / 2, targetX: W / 2, velocityX: 0, y: groundY, velocityY: 0, jumpsUsed: 0,
+        jumpEffect: 0, jumpEffectDuration: 0, jumpEffectIsDouble: false,
+        w: 38, h: 48, speed: 500, acceleration: 3400, deceleration: 4200, invuln: 0
+      };
       var levels = [
         { name: "EASY", target: 240, speed: .76, spawn: 1.22, minimumSpawn: .82 },
         { name: "NORMAL", target: 270, speed: .88, spawn: 1.08, minimumSpawn: .72 },
@@ -690,6 +701,12 @@
         player.x = W / 2;
         player.targetX = W / 2;
         player.velocityX = 0;
+        player.y = groundY;
+        player.velocityY = 0;
+        player.jumpsUsed = 0;
+        player.jumpEffect = 0;
+        player.jumpEffectDuration = 0;
+        player.jumpEffectIsDouble = false;
         player.invuln = 0;
         state = "playing";
         syncPauseButton();
@@ -698,7 +715,7 @@
         document.getElementById("overlayEyebrow").textContent = "PERSONNEL // FIELD TEST 07";
         document.getElementById("overlayTitle").innerHTML = "THE COLD<br>RUN";
         document.getElementById("overlayCopy").textContent = "The containment core is failing. Dodge falling ice, collect cryo cells, and survive the chamber.";
-        document.getElementById("overlayFoot").textContent = "MOVE: ← → OR A / D  •  TOUCH TO STEER";
+        document.getElementById("overlayFoot").textContent = "MOVE: ← → / A / D  •  JUMP: SPACE / ↑";
         startButton.textContent = "START GAME";
         finalScore.hidden = true;
         audioContext();
@@ -762,6 +779,12 @@
         player.x = W / 2;
         player.targetX = W / 2;
         player.velocityX = 0;
+        player.y = groundY;
+        player.velocityY = 0;
+        player.jumpsUsed = 0;
+        player.jumpEffect = 0;
+        player.jumpEffectDuration = 0;
+        player.jumpEffectIsDouble = false;
         player.invuln = 1.2;
         state = "playing";
         syncPauseButton();
@@ -867,13 +890,19 @@
         player.x = W / 2;
         player.targetX = W / 2;
         player.velocityX = 0;
+        player.y = groundY;
+        player.velocityY = 0;
+        player.jumpsUsed = 0;
+        player.jumpEffect = 0;
+        player.jumpEffectDuration = 0;
+        player.jumpEffectIsDouble = false;
         player.invuln = 0;
         syncPauseButton();
         statusNode.textContent = "CRYO SUIT ONLINE";
         document.getElementById("overlayEyebrow").textContent = "PERSONNEL // FIELD TEST 07";
         document.getElementById("overlayTitle").innerHTML = "THE COLD<br>RUN";
         document.getElementById("overlayCopy").textContent = "The containment core is failing. Dodge falling ice, collect cryo cells, and survive the chamber.";
-        document.getElementById("overlayFoot").textContent = "MOVE: ← → OR A / D  •  TOUCH TO STEER";
+        document.getElementById("overlayFoot").textContent = "MOVE: ← → / A / D  •  JUMP: SPACE / ↑";
         startButton.textContent = "START GAME";
         finalScore.hidden = true;
         overlay.hidden = false;
@@ -931,10 +960,39 @@
         }
         updateShieldStatus();
         var direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-        player.targetX = Math.max(38, Math.min(W - 38, player.targetX + direction * player.speed * dt));
-        var previousX = player.x;
-        player.x += (player.targetX - player.x) * (1 - Math.exp(-14 * dt));
-        player.velocityX = dt > 0 ? (player.x - previousX) / dt : 0;
+        var hasDirectionalInput = keys.left || keys.right;
+        var targetVelocityX;
+        if (direction !== 0) {
+          player.targetX = player.x;
+          targetVelocityX = direction * player.speed;
+        } else if (hasDirectionalInput) {
+          player.targetX = player.x;
+          targetVelocityX = 0;
+        } else {
+          var targetOffsetX = player.targetX - player.x;
+          targetVelocityX = Math.sign(targetOffsetX) * Math.min(player.speed, Math.sqrt(2 * player.deceleration * Math.abs(targetOffsetX)));
+        }
+        var acceleration = hasDirectionalInput && direction !== 0 ? player.acceleration : player.deceleration;
+        var velocityChange = Math.max(-acceleration * dt, Math.min(acceleration * dt, targetVelocityX - player.velocityX));
+        player.velocityX += velocityChange;
+        player.x += player.velocityX * dt;
+        if (player.x < 38 || player.x > W - 38) {
+          player.x = Math.max(38, Math.min(W - 38, player.x));
+          player.velocityX = 0;
+        }
+        if (hasDirectionalInput) player.targetX = player.x;
+        if (Math.abs(player.targetX - player.x) < 1 && Math.abs(player.velocityX) < 10) {
+          player.x = player.targetX;
+          player.velocityX = 0;
+        }
+        player.velocityY += gravity * dt;
+        player.y += player.velocityY * dt;
+        if (player.y >= groundY) {
+          player.y = groundY;
+          player.velocityY = 0;
+          player.jumpsUsed = 0;
+        }
+        if (player.jumpEffect > 0) player.jumpEffect = Math.max(0, player.jumpEffect - dt);
         if (player.invuln > 0) player.invuln -= dt;
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
@@ -1130,8 +1188,28 @@
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(lean);
-        ctx.shadowColor = "#48dfff";
-        ctx.shadowBlur = 22;
+        if (player.jumpEffect > 0 && player.jumpEffectDuration > 0) {
+          var jumpProgress = 1 - player.jumpEffect / player.jumpEffectDuration;
+          var jumpRadius = 18 + jumpProgress * 27;
+          ctx.save();
+          ctx.globalAlpha = (1 - jumpProgress) * .75;
+          ctx.strokeStyle = player.jumpEffectIsDouble ? "#a5fbff" : "#66cfff";
+          ctx.shadowColor = ctx.strokeStyle;
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 20, jumpRadius, 5 + jumpProgress * 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          if (player.jumpEffectIsDouble) {
+            ctx.globalAlpha *= .55;
+            ctx.beginPath();
+            ctx.ellipse(0, 20, jumpRadius * .72, 4 + jumpProgress * 5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.shadowColor = player.jumpsUsed === 2 ? "#8efaff" : "#48dfff";
+        ctx.shadowBlur = player.y < groundY ? 28 : 22;
         ctx.fillStyle = "#55d9ff";
         ctx.beginPath();
         var jet = 5 + Math.sin(time * .025) * 2;
@@ -1287,10 +1365,23 @@
           syncDirection("right");
         }
       }
+      function jumpPlayer() {
+        if (state !== "playing" || player.jumpsUsed >= 2) return;
+        var isDoubleJump = player.jumpsUsed === 1;
+        player.jumpsUsed++;
+        player.velocityY = isDoubleJump ? -570 : -610;
+        player.jumpEffectDuration = isDoubleJump ? .42 : .28;
+        player.jumpEffect = player.jumpEffectDuration;
+        player.jumpEffectIsDouble = isDoubleJump;
+        if (isDoubleJump) burst(player.x, player.y + 18, "#8efaff", 12);
+        tone(isDoubleJump ? 760 : 560, .14, "sine", .04, 1.4);
+      }
       window.addEventListener("keydown", function (event) {
-        if (["ArrowLeft", "ArrowRight", " "].indexOf(event.key) !== -1) event.preventDefault();
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].indexOf(event.key) !== -1) event.preventDefault();
         setKey(event.key, true);
-        if ((event.key === " " || event.key === "Enter") && state !== "playing") primaryAction();
+        var isJumpKey = event.key === " " || event.key === "ArrowUp" || event.key.toLowerCase() === "w";
+        if (isJumpKey && state === "playing" && !event.repeat) jumpPlayer();
+        else if ((event.key === " " || event.key === "Enter") && state !== "playing" && event.target !== jumpButton) primaryAction();
       });
       window.addEventListener("keyup", function (event) { setKey(event.key, false); });
       window.addEventListener("blur", clearHeldControls);
@@ -1329,6 +1420,7 @@
 
       bindControl("leftButton", "left");
       bindControl("rightButton", "right");
+      jumpButton.addEventListener("click", jumpPlayer);
 
       window.addEventListener("pointerup", function (event) { releaseControl("pointer-" + event.pointerId); });
       window.addEventListener("pointercancel", function (event) { releaseControl("pointer-" + event.pointerId); });
