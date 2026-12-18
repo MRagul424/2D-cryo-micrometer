@@ -85,23 +85,36 @@
       pointer-events: none;
     }
     .record-message[hidden] { display: none; }
+    .powerup-indicators {
+      position: absolute; z-index: 2; right: 17px; bottom: 11px; display: grid; justify-items: end; gap: 5px;
+      pointer-events: none;
+    }
     .shield-status {
-      position: absolute; z-index: 2; right: 17px; bottom: 11px; display: flex; align-items: center; gap: 7px;
+      position: static; display: flex; align-items: center; gap: 7px;
       padding: 6px 9px; border: 1px solid rgba(102, 241, 255, .42); border-radius: 8px;
       background: rgba(6, 20, 34, .86); color: #b7f8ff; font-size: 9px; font-weight: 900;
       letter-spacing: .1em; box-shadow: 0 0 14px rgba(76, 222, 255, .18);
       animation: shield-status-glow 1.2s ease-in-out infinite alternate;
     }
     .shield-status[hidden] { display: none; }
+    .speed-status { color: #ffe28c; border-color: rgba(255, 226, 140, .48); box-shadow: 0 0 14px rgba(255, 210, 105, .2); animation-name: speed-status-glow; }
+    .invincibility-status { color: #d3b2ff; border-color: rgba(195, 151, 255, .5); box-shadow: 0 0 14px rgba(165, 118, 255, .2); animation-name: invincibility-status-glow; }
+    .powerup-icon { font-size: 13px; line-height: 1; text-shadow: 0 0 8px currentColor; }
     .shield-status-icon {
       width: 13px; height: 15px; border: 1px solid currentColor;
       background: rgba(102, 241, 255, .18);
       clip-path: polygon(50% 0, 100% 20%, 87% 75%, 50% 100%, 13% 75%, 0 20%);
       filter: drop-shadow(0 0 5px #66f1ff);
     }
-    .shield-status strong { color: var(--cyan); font-variant-numeric: tabular-nums; }
+    .shield-status strong { color: inherit; font-variant-numeric: tabular-nums; }
     @keyframes shield-status-glow {
       to { box-shadow: 0 0 20px rgba(76, 222, 255, .38); border-color: rgba(102, 241, 255, .7); }
+    }
+    @keyframes speed-status-glow {
+      to { box-shadow: 0 0 20px rgba(255, 210, 105, .42); border-color: rgba(255, 226, 140, .8); }
+    }
+    @keyframes invincibility-status-glow {
+      to { box-shadow: 0 0 20px rgba(165, 118, 255, .42); border-color: rgba(195, 151, 255, .8); }
     }
     .hud-label { color: #8ba9ba; font-size: 9px; font-weight: 800; letter-spacing: .19em; }
     .hud-score { margin-top: 2px; color: white; font-size: 25px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; text-shadow: 0 0 17px rgba(76, 222, 255, .4); }
@@ -233,7 +246,7 @@
       .hud { top: 10px; left: 12px; right: 12px; }
       .hud-score { font-size: 21px; }
       .status-line { left: 12px; bottom: 9px; }
-      .shield-status { right: 12px; bottom: 7px; }
+      .powerup-indicators { right: 12px; bottom: 7px; }
       .footer { font-size: 8px; }
     }
     @media (hover: none) and (pointer: coarse) {
@@ -312,8 +325,16 @@
         </div>
         <div class="record-message" id="recordMessage" role="status" aria-live="polite" hidden>✦ NEW HIGH SCORE!</div>
         <div class="status-line"><span class="status-dot"></span><span id="status">CRYO SUIT ONLINE</span></div>
-        <div class="shield-status" id="shieldStatus" role="status" aria-live="polite" hidden>
-          <span class="shield-status-icon" aria-hidden="true"></span><span>SHIELD</span><strong id="shieldTime">6s</strong>
+        <div class="powerup-indicators" role="group" aria-label="Active power-ups">
+          <div class="shield-status" id="shieldStatus" role="status" aria-live="polite" hidden>
+            <span class="shield-status-icon" aria-hidden="true"></span><span>SHIELD</span><strong id="shieldTime">6s</strong>
+          </div>
+          <div class="shield-status speed-status" id="speedStatus" role="status" aria-live="polite" hidden>
+            <span class="powerup-icon" aria-hidden="true">↯</span><span>SPEED BOOST</span><strong id="speedTime">6s</strong>
+          </div>
+          <div class="shield-status invincibility-status" id="invincibilityStatus" role="status" aria-live="polite" hidden>
+            <span class="powerup-icon" aria-hidden="true">✦</span><span>INVINCIBLE</span><strong id="invincibilityTime">6s</strong>
+          </div>
         </div>
         <div class="overlay" id="overlay">
           <div class="overlay-card">
@@ -351,6 +372,8 @@
           <div class="legend">
             <div class="legend-row"><span class="legend-glyph">✦</span> Cryo cell <span class="keycap">+100</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#66f1ff">⬡</span> Shield power-up <span class="keycap">6 SEC</span></div>
+            <div class="legend-row"><span class="legend-glyph" style="color:#ffe28c">↯</span> Speed boost <span class="keycap">6 SEC</span></div>
+            <div class="legend-row"><span class="legend-glyph" style="color:#d3b2ff">✦</span> Invincibility <span class="keycap">6 SEC</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ff9eae">◆</span> Ice shard <span class="keycap">DODGE</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#b4c9ff">✧</span> Drifting crystal <span class="keycap">WATCH</span></div>
             <div class="legend-row"><span class="legend-glyph" style="color:#ffd778">⬟</span> Heat vent <span class="keycap">DODGE</span></div>
@@ -390,6 +413,10 @@
       var levelNumberNode = document.getElementById("levelNumber");
       var shieldStatus = document.getElementById("shieldStatus");
       var shieldTimeNode = document.getElementById("shieldTime");
+      var speedStatus = document.getElementById("speedStatus");
+      var speedTimeNode = document.getElementById("speedTime");
+      var invincibilityStatus = document.getElementById("invincibilityStatus");
+      var invincibilityTimeNode = document.getElementById("invincibilityTime");
       var scoreNode = document.getElementById("score");
       var bestNode = document.getElementById("best");
       var distanceNode = document.getElementById("distance");
@@ -416,6 +443,11 @@
       var shieldRemaining = 0;
       var shieldAge = 0;
       var shieldFadeRemaining = 0;
+      var speedBoostDuration = 6;
+      var speedBoostMultiplier = 1.5;
+      var speedBoostRemaining = 0;
+      var invincibilityDuration = 6;
+      var invincibilityRemaining = 0;
       var distance = 0;
       var player = {
         x: W / 2, targetX: W / 2, velocityX: 0, y: groundY, velocityY: 0, jumpsUsed: 0,
@@ -662,22 +694,30 @@
       }
 
       function updateShieldStatus() {
-        var active = shieldRemaining > 0;
-        shieldStatus.hidden = !active;
-        if (!active) {
-          shieldStatus.style.animationPlayState = "";
-          return;
-        }
-        var seconds = Math.ceil(shieldRemaining) + "s";
-        if (shieldTimeNode.textContent !== seconds) shieldTimeNode.textContent = seconds;
-        var animationState = state === "playing" ? "running" : "paused";
-        if (shieldStatus.style.animationPlayState !== animationState) shieldStatus.style.animationPlayState = animationState;
+        updatePowerupStatus(shieldStatus, shieldTimeNode, shieldRemaining);
+        updatePowerupStatus(speedStatus, speedTimeNode, speedBoostRemaining);
+        updatePowerupStatus(invincibilityStatus, invincibilityTimeNode, invincibilityRemaining);
       }
 
-      function resetShield() {
+      function updatePowerupStatus(statusElement, timeElement, remaining) {
+        var active = remaining > 0;
+        statusElement.hidden = !active;
+        if (!active) {
+          statusElement.style.animationPlayState = "";
+          return;
+        }
+        var seconds = Math.ceil(remaining) + "s";
+        if (timeElement.textContent !== seconds) timeElement.textContent = seconds;
+        var animationState = state === "playing" ? "running" : "paused";
+        if (statusElement.style.animationPlayState !== animationState) statusElement.style.animationPlayState = animationState;
+      }
+
+      function resetPowerups() {
         shieldRemaining = 0;
         shieldAge = 0;
         shieldFadeRemaining = 0;
+        speedBoostRemaining = 0;
+        invincibilityRemaining = 0;
         updateShieldStatus();
       }
 
@@ -685,7 +725,7 @@
         clearHeldControls();
         clearLevelTransition();
         resetRecordMessage();
-        resetShield();
+        resetPowerups();
         runStartingBest = best;
         recordAnnounced = false;
         score = 0;
@@ -730,7 +770,7 @@
         clearLevelTransition();
         checkHighScore();
         state = "over";
-        resetShield();
+        resetPowerups();
         syncPauseButton();
         statusNode.textContent = "SUIT SIGNAL LOST";
         tone(220, .65, "sawtooth", .055, .38);
@@ -875,7 +915,7 @@
         clearHeldControls();
         clearLevelTransition();
         resetRecordMessage();
-        resetShield();
+        resetPowerups();
         state = "ready";
         pausedAt = 0;
         pausedDuration = 0;
@@ -934,10 +974,10 @@
       function spawn() {
         var x = 70 + Math.random() * (W - 140);
         var typeRoll = Math.random();
-        var type = typeRoll < .1 ? "shield" : typeRoll < .34 ? "cell" : (Math.random() < .52 ? "shard" : "vent");
-        if (level === 2 && typeRoll >= .34 && typeRoll < .52) type = "drifter";
+        var type = typeRoll < .1 ? "shield" : typeRoll < .34 ? "cell" : typeRoll < .4 ? "speed" : typeRoll < .46 ? "invincible" : (Math.random() < .52 ? "shard" : "vent");
+        if (level === 2 && typeRoll >= .46 && typeRoll < .64) type = "drifter";
         var config = currentLevel();
-        var radius = type === "cell" ? 13 : type === "shield" ? 16 : type === "drifter" ? 21 : 17 + Math.random() * 8;
+        var radius = type === "cell" ? 13 : type === "shield" || type === "speed" || type === "invincible" ? 16 : type === "drifter" ? 21 : 17 + Math.random() * 8;
         var object = {
           x: x, y: -35, r: radius, type: type, spin: Math.random() * 6.28,
           speed: (180 + Math.min(160, levelElapsed * 5) + Math.random() * 65) * config.speed * (type === "drifter" ? 1.12 : 1)
@@ -973,19 +1013,22 @@
         } else if (shieldFadeRemaining > 0) {
           shieldFadeRemaining = Math.max(0, shieldFadeRemaining - dt);
         }
+        speedBoostRemaining = Math.max(0, speedBoostRemaining - dt);
+        invincibilityRemaining = Math.max(0, invincibilityRemaining - dt);
         updateShieldStatus();
+        var movementSpeed = player.speed * (speedBoostRemaining > 0 ? speedBoostMultiplier : 1);
         var direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         var hasDirectionalInput = keys.left || keys.right;
         var targetVelocityX;
         if (direction !== 0) {
           player.targetX = player.x;
-          targetVelocityX = direction * player.speed;
+          targetVelocityX = direction * movementSpeed;
         } else if (hasDirectionalInput) {
           player.targetX = player.x;
           targetVelocityX = 0;
         } else {
           var targetOffsetX = player.targetX - player.x;
-          targetVelocityX = Math.sign(targetOffsetX) * Math.min(player.speed, Math.sqrt(2 * player.deceleration * Math.abs(targetOffsetX)));
+          targetVelocityX = Math.sign(targetOffsetX) * Math.min(movementSpeed, Math.sqrt(2 * player.deceleration * Math.abs(targetOffsetX)));
         }
         var acceleration = hasDirectionalInput && direction !== 0 ? player.acceleration : player.deceleration;
         var velocityChange = Math.max(-acceleration * dt, Math.min(acceleration * dt, targetVelocityX - player.velocityX));
@@ -1045,7 +1088,23 @@
               objects.splice(i, 1);
               continue;
             }
-            if (shieldRemaining > 0) {
+            if (o.type === "speed") {
+              speedBoostRemaining = speedBoostDuration;
+              burst(o.x, o.y, "#ffe28c", 20);
+              tone(680, .2, "triangle", .05, 1.65);
+              updateShieldStatus();
+              objects.splice(i, 1);
+              continue;
+            }
+            if (o.type === "invincible") {
+              invincibilityRemaining = invincibilityDuration;
+              burst(o.x, o.y, "#d3b2ff", 22);
+              tone(780, .24, "sine", .05, 1.55);
+              updateShieldStatus();
+              objects.splice(i, 1);
+              continue;
+            }
+            if (shieldRemaining > 0 || invincibilityRemaining > 0) {
               burst(o.x, o.y, "#69f4ff", 12);
               objects.splice(i, 1);
               continue;
@@ -1289,6 +1348,24 @@
         ctx.restore();
       }
 
+      function drawInvincibility(time) {
+        if (invincibilityRemaining <= 0) return;
+        var pulse = Math.sin(time * .009) * 3;
+        ctx.save();
+        ctx.translate(player.x, player.y + Math.sin(time * .006) * 2);
+        ctx.globalAlpha = .65 + Math.sin(time * .008) * .15;
+        ctx.strokeStyle = "#d3b2ff";
+        ctx.shadowColor = "#a876ff";
+        ctx.shadowBlur = 22;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -time * .025;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 35 + pulse, 45 + pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function drawPlayer(time) {
         if (state === "playing" && player.invuln > 0 && Math.floor(time / 75) % 2 === 0) return;
         var x = player.x;
@@ -1297,6 +1374,23 @@
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(lean);
+        if (speedBoostRemaining > 0) {
+          var trailDirection = player.velocityX >= 0 ? -1 : 1;
+          ctx.save();
+          ctx.globalAlpha = .72;
+          ctx.strokeStyle = "#ffe28c";
+          ctx.shadowColor = "#ffc857";
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 2;
+          for (var trail = 0; trail < 3; trail++) {
+            var trailY = -8 + trail * 9;
+            ctx.beginPath();
+            ctx.moveTo(trailDirection * 21, trailY);
+            ctx.lineTo(trailDirection * (33 + trail * 4), trailY);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
         if (player.jumpEffect > 0 && player.jumpEffectDuration > 0) {
           var jumpProgress = 1 - player.jumpEffect / player.jumpEffectDuration;
           var jumpRadius = 18 + jumpProgress * 27;
@@ -1317,8 +1411,8 @@
           }
           ctx.restore();
         }
-        ctx.shadowColor = player.jumpsUsed === 2 ? "#8efaff" : "#48dfff";
-        ctx.shadowBlur = player.y < groundY ? 28 : 22;
+        ctx.shadowColor = invincibilityRemaining > 0 ? "#d3b2ff" : speedBoostRemaining > 0 ? "#ffe28c" : player.jumpsUsed === 2 ? "#8efaff" : "#48dfff";
+        ctx.shadowBlur = speedBoostRemaining > 0 || invincibilityRemaining > 0 ? 32 : player.y < groundY ? 28 : 22;
         ctx.fillStyle = "#55d9ff";
         ctx.beginPath();
         var jet = 5 + Math.sin(time * .025) * 2;
@@ -1347,9 +1441,9 @@
       function drawObject(o) {
         ctx.save();
         ctx.translate(o.x, o.y);
-        var trailColor = o.type === "shield" ? "rgba(102, 241, 255, .32)" : o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : o.type === "drifter" ? "rgba(180, 201, 255, .32)" : "rgba(255, 171, 116, .2)";
+        var trailColor = o.type === "shield" ? "rgba(102, 241, 255, .32)" : o.type === "cell" ? "rgba(102, 241, 255, .2)" : o.type === "speed" ? "rgba(255, 226, 140, .34)" : o.type === "invincible" ? "rgba(195, 151, 255, .34)" : o.type === "shard" ? "rgba(130, 196, 255, .24)" : o.type === "drifter" ? "rgba(180, 201, 255, .32)" : "rgba(255, 171, 116, .2)";
         ctx.strokeStyle = trailColor;
-        ctx.lineWidth = o.type === "cell" ? 7 : o.type === "shield" ? 6 : o.type === "drifter" ? 8 : 10;
+        ctx.lineWidth = o.type === "cell" ? 7 : o.type === "shield" || o.type === "speed" || o.type === "invincible" ? 6 : o.type === "drifter" ? 8 : 10;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(0, -o.r * 1.3);
@@ -1386,6 +1480,42 @@
           ctx.closePath(); ctx.fill();
           ctx.fillStyle = "#e7ffff";
           ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+        } else if (o.type === "speed") {
+          ctx.shadowColor = "#ffc857";
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = "#ffe28c";
+          ctx.strokeStyle = "#fff6cf";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(o.r * .15, -o.r);
+          ctx.lineTo(-o.r * .55, o.r * .05);
+          ctx.lineTo(-o.r * .08, o.r * .05);
+          ctx.lineTo(-o.r * .28, o.r);
+          ctx.lineTo(o.r * .58, -o.r * .17);
+          ctx.lineTo(o.r * .08, -o.r * .17);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        } else if (o.type === "invincible") {
+          ctx.shadowColor = "#a876ff";
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = "rgba(151, 112, 225, .72)";
+          ctx.strokeStyle = "#e6d5ff";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, o.r * .82, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fff4ff";
+          ctx.beginPath();
+          for (var point = 0; point < 10; point++) {
+            var starAngle = -Math.PI / 2 + point * Math.PI / 5;
+            var starRadius = point % 2 === 0 ? o.r * .57 : o.r * .25;
+            var starX = Math.cos(starAngle) * starRadius;
+            var starY = Math.sin(starAngle) * starRadius;
+            if (point === 0) ctx.moveTo(starX, starY);
+            else ctx.lineTo(starX, starY);
+          }
+          ctx.closePath();
+          ctx.fill();
         } else if (o.type === "shard") {
           ctx.shadowColor = "#89caff";
           ctx.shadowBlur = 15;
@@ -1453,6 +1583,7 @@
         ctx.globalAlpha = 1;
         ctx.shadowBlur = 0;
         drawShield(time);
+        drawInvincibility(time);
         drawPlayer(time);
         if (state === "ready") {
           ctx.fillStyle = "rgba(108, 225, 255, .12)";
