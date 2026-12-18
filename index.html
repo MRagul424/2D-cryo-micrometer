@@ -59,6 +59,13 @@
     .sound-button { font-size: 11px; }
     .sound-button[aria-pressed="true"] { color: var(--cyan); border-color: rgba(102, 241, 255, .45); }
     .sound-icon { font-size: 15px; }
+    .volume-control {
+      display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 9px;
+      border: 1px solid var(--line); border-radius: 9px; background: rgba(13, 31, 49, .7); color: #b7d9e8;
+    }
+    .volume-control label { color: #8ba9ba; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+    .volume-control input { width: 76px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
+    .volume-control output { min-width: 28px; color: #b7d9e8; font-size: 9px; font-variant-numeric: tabular-nums; text-align: right; }
     .main-grid { display: grid; grid-template-columns: minmax(0, 1fr) 244px; gap: 16px; align-items: stretch; }
     .game-frame {
       position: relative; overflow: hidden; min-width: 0; border: 1px solid rgba(102, 221, 255, .25);
@@ -259,6 +266,15 @@
       .powerup-indicators { right: 12px; bottom: 7px; }
       .footer { font-size: 8px; }
     }
+    @media (max-width: 900px) {
+      .topbar { gap: 8px; }
+      .top-actions { display: grid; grid-template-columns: repeat(4, min-content); justify-content: end; gap: 4px; }
+      .sound-button { width: 36px; min-height: 36px; padding: 0; font-size: 0; }
+      .sound-button#soundToggle { width: 44px; min-height: 44px; }
+      .volume-control { grid-column: 1 / -1; justify-self: end; width: 120px; min-height: 28px; gap: 5px; padding: 0 4px; border: 0; background: transparent; }
+      .volume-control label { display: none; }
+      .volume-control input { width: 68px; }
+    }
     @media (hover: none) and (pointer: coarse) {
       .mobile-controls { display: flex; }
     }
@@ -269,10 +285,10 @@
       .brand { gap: 8px; }
       .brand-name { font-size: 11px; letter-spacing: .13em; white-space: nowrap; }
       .brand-sub { font-size: 7px; letter-spacing: .12em; white-space: nowrap; }
-      .sound-button { width: 34px; min-height: 34px; padding: 0; font-size: 0; }
-      .sound-icon { font-size: 15px; }
-      .sound-button#soundToggle { width: 44px; min-height: 44px; }
-      .top-actions { flex-shrink: 0; gap: 4px; }
+      .topbar { flex-wrap: wrap; }
+      .brand { flex: 1 0 100%; }
+      .top-actions { display: flex; flex: 1 0 100%; justify-content: flex-end; flex-shrink: 0; gap: 4px; }
+      .volume-control { grid-column: auto; justify-self: auto; width: 112px; }
       .side-panel { gap: 7px; }
       .panel-card { padding: 10px; }
       .mission-value { font-size: 15px; }
@@ -320,7 +336,13 @@
       <div class="top-actions">
         <button class="sound-button" id="fullscreenToggle" type="button" aria-pressed="false" aria-label="Enter fullscreen"><span class="sound-icon">⛶</span> FULLSCREEN</button>
         <button class="sound-button" id="soundToggle" type="button" aria-pressed="true" aria-label="Toggle sound effects"><span class="sound-icon">🔊</span> SOUND ON</button>
-        <button class="sound-button" id="musicToggle" type="button" aria-pressed="false" aria-label="Toggle background music"><span class="sound-icon">♫</span> MUSIC OFF</button>
+        <button class="sound-button" id="musicToggle" type="button" aria-pressed="true" aria-label="Toggle background music"><span class="sound-icon">♫</span> MUSIC ON</button>
+        <button class="sound-button" id="muteToggle" type="button" aria-pressed="false" aria-label="Mute all audio"><span class="sound-icon">🔉</span> MUTE</button>
+        <div class="volume-control">
+          <label for="masterVolume">VOLUME</label>
+          <input id="masterVolume" type="range" min="0" max="100" value="60" aria-label="Master volume">
+          <output id="volumeValue" for="masterVolume">60%</output>
+        </div>
       </div>
     </header>
 
@@ -502,8 +524,11 @@
       var elapsed = 0;
       var lastTime = 0;
       var sfxEnabled = true;
-      var musicEnabled = false;
+      var musicEnabled = true;
+      var audioMuted = false;
+      var masterVolume = .6;
       var audio = null;
+      var masterGain = null;
       var musicTimer = null;
       var stars = [];
       var snowflakes = [];
@@ -566,7 +591,12 @@
       function audioContext() {
         if (!audio) {
           var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (AudioContextClass) audio = new AudioContextClass();
+          if (AudioContextClass) {
+            audio = new AudioContextClass();
+            masterGain = audio.createGain();
+            masterGain.gain.value = audioMuted ? 0 : masterVolume;
+            masterGain.connect(audio.destination);
+          }
         }
         if (audio && audio.state === "suspended") audio.resume();
         return audio;
@@ -584,40 +614,70 @@
         gain.gain.setValueAtTime(volume || .04, ac.currentTime);
         gain.gain.exponentialRampToValueAtTime(.001, ac.currentTime + duration);
         osc.connect(gain);
-        gain.connect(ac.destination);
+        gain.connect(masterGain || ac.destination);
         osc.start();
         osc.stop(ac.currentTime + duration);
       }
 
-      function setMusic(enabled) {
-        musicEnabled = enabled;
-        document.getElementById("musicToggle").setAttribute("aria-pressed", String(enabled));
-        document.getElementById("musicToggle").innerHTML = '<span class="sound-icon">♫</span> MUSIC ' + (enabled ? "ON" : "OFF");
-        if (musicTimer) {
+      function stopMusic() {
+        if (musicTimer !== null) {
           window.clearInterval(musicTimer);
           musicTimer = null;
         }
-        if (enabled) {
-          audioContext();
-          var notes = [196, 246.94, 293.66, 246.94, 174.61, 220, 261.63, 220];
-          var beat = 0;
-          musicTimer = window.setInterval(function () {
-            if (!audio || audio.state === "closed") return;
-            var ac = audioContext();
-            if (!ac) return;
-            var osc = ac.createOscillator();
-            var gain = ac.createGain();
-            osc.type = "sine";
-            osc.frequency.value = notes[beat % notes.length];
-            gain.gain.setValueAtTime(.0001, ac.currentTime);
-            gain.gain.linearRampToValueAtTime(.023, ac.currentTime + .12);
-            gain.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + 1.15);
-            osc.connect(gain);
-            gain.connect(ac.destination);
-            osc.start();
-            osc.stop(ac.currentTime + 1.2);
-            beat++;
-          }, 500);
+      }
+
+      function startMusic() {
+        if (!musicEnabled || musicTimer !== null || state !== "playing") return;
+        var ac = audioContext();
+        if (!ac || !masterGain) return;
+        var notes = [196, 246.94, 293.66, 246.94, 174.61, 220, 261.63, 220];
+        var beat = 0;
+        musicTimer = window.setInterval(function () {
+          if (!audio || audio.state === "closed" || state !== "playing") return;
+          var context = audioContext();
+          if (!context) return;
+          var osc = context.createOscillator();
+          var gain = context.createGain();
+          osc.type = "sine";
+          osc.frequency.value = notes[beat % notes.length];
+          gain.gain.setValueAtTime(.0001, context.currentTime);
+          gain.gain.linearRampToValueAtTime(.023, context.currentTime + .12);
+          gain.gain.exponentialRampToValueAtTime(.0001, context.currentTime + 1.15);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start();
+          osc.stop(context.currentTime + 1.2);
+          beat++;
+        }, 500);
+      }
+
+      function setMusic(enabled) {
+        musicEnabled = enabled;
+        var musicButton = document.getElementById("musicToggle");
+        musicButton.setAttribute("aria-pressed", String(enabled));
+        musicButton.innerHTML = '<span class="sound-icon">♫</span> MUSIC ' + (enabled ? "ON" : "OFF");
+        if (enabled) startMusic();
+        else stopMusic();
+      }
+
+      function setMuted(muted) {
+        audioMuted = muted;
+        if (audio && masterGain) {
+          masterGain.gain.setTargetAtTime(audioMuted ? 0 : masterVolume, audio.currentTime, .025);
+        }
+        var muteButton = document.getElementById("muteToggle");
+        muteButton.setAttribute("aria-pressed", String(audioMuted));
+        muteButton.setAttribute("aria-label", audioMuted ? "Unmute all audio" : "Mute all audio");
+        muteButton.innerHTML = '<span class="sound-icon">' + (audioMuted ? "🔇" : "🔉") + "</span> " + (audioMuted ? "UNMUTE" : "MUTE");
+      }
+
+      function setMasterVolume(value) {
+        var percentage = Number(value);
+        if (!isFinite(percentage)) return;
+        masterVolume = Math.max(0, Math.min(100, percentage)) / 100;
+        document.getElementById("volumeValue").textContent = Math.round(masterVolume * 100) + "%";
+        if (audio && masterGain) {
+          masterGain.gain.setTargetAtTime(audioMuted ? 0 : masterVolume, audio.currentTime, .025);
         }
       }
 
@@ -628,6 +688,9 @@
         if (sfxEnabled) tone(660, .12, "sine", .035, 1.4);
       });
       document.getElementById("musicToggle").addEventListener("click", function () { setMusic(!musicEnabled); });
+      document.getElementById("muteToggle").addEventListener("click", function () { setMuted(!audioMuted); });
+      document.getElementById("masterVolume").addEventListener("input", function () { setMasterVolume(this.value); });
+      setMasterVolume(document.getElementById("masterVolume").value);
 
       function fullscreenActive() {
         return document.fullscreenElement === shell || document.webkitFullscreenElement === shell;
@@ -802,6 +865,7 @@
         finalScore.hidden = true;
         audioContext();
         tone(440, .22, "triangle", .045, 1.8);
+        startMusic();
         lastTime = performance.now();
         updateHud();
       }
@@ -809,6 +873,7 @@
       function endGame() {
         clearHeldControls();
         clearLevelTransition();
+        stopMusic();
         checkHighScore();
         state = "over";
         resetPowerups();
@@ -828,6 +893,7 @@
       }
 
       function completeLevel() {
+        stopMusic();
         checkHighScore();
         clearHeldControls();
         levelProgress = currentLevel().target;
@@ -869,6 +935,7 @@
         player.jumpEffectIsDouble = false;
         player.invuln = 1.2;
         state = "playing";
+        startMusic();
         syncPauseButton();
         updateShieldStatus();
         statusNode.textContent = "SECTOR " + level + " // " + currentLevel().name;
@@ -924,6 +991,8 @@
         }
         pausedStatus = statusNode.textContent;
         state = "paused";
+        stopMusic();
+        tone(360, .1, "sine", .025, .8);
         updateShieldStatus();
         pausedAt = performance.now();
         syncPauseButton();
@@ -941,6 +1010,8 @@
         pausedDuration += performance.now() - pausedAt;
         lastTime = performance.now();
         state = "playing";
+        startMusic();
+        tone(520, .1, "sine", .025, 1.25);
         syncPauseButton();
         updateShieldStatus();
         levelTransition.classList.remove("is-paused");
@@ -955,6 +1026,7 @@
         if (state !== "paused" && state !== "over") return;
         clearHeldControls();
         clearLevelTransition();
+        stopMusic();
         resetRecordMessage();
         resetPowerups();
         state = "ready";
