@@ -36,6 +36,7 @@
     }
 
     button { font: inherit; }
+    button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     .shell { width: min(1540px, 100%); padding: clamp(16px, 2.2vw, 32px); }
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
     .brand { display: flex; align-items: center; gap: 13px; }
@@ -79,9 +80,10 @@
       position: absolute; z-index: 2; top: 52px; right: 12px; min-width: 88px; min-height: 44px;
       padding: 0 11px; border: 1px solid var(--line); border-radius: 9px;
       background: rgba(13, 31, 49, .88); color: #b7d9e8; font-size: 10px; font-weight: 800;
-      letter-spacing: .08em; cursor: pointer; touch-action: manipulation;
+      letter-spacing: .08em; cursor: pointer; touch-action: manipulation; transition: border-color .2s, color .2s, transform .12s;
     }
     .pause-button:hover { border-color: rgba(102, 241, 255, .65); color: white; }
+    .pause-button:active { transform: translateY(1px); }
     .pause-button[hidden] { display: none; }
     .pause-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     .record-message {
@@ -180,6 +182,20 @@
     }
     .overlay[hidden] { display: none; }
     .overlay-card { width: min(390px, 100%); padding: 24px 24px 21px; border: 1px solid rgba(136, 232, 255, .25); border-radius: 15px; background: rgba(6, 20, 34, .86); box-shadow: 0 12px 50px rgba(0, 0, 0, .42), inset 0 1px rgba(255,255,255,.05); backdrop-filter: blur(12px); }
+    .overlay:not([hidden]) .overlay-card { animation: overlay-enter .24s cubic-bezier(.2, .75, .25, 1) both; }
+    @keyframes overlay-enter {
+      from { opacity: 0; transform: translateY(8px) scale(.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (max-width: 760px), (max-height: 500px) {
+      .overlay.is-paused { overflow-y: auto; padding: 8px; }
+      .overlay.is-paused .overlay-card { width: min(300px, 100%); padding: 12px 14px; }
+      .overlay.is-paused .eyebrow, .overlay.is-paused p, .overlay.is-paused .overlay-foot { display: none; }
+      .overlay.is-paused h1 { margin: 0 0 10px; font-size: 24px; }
+      .overlay.is-paused .overlay-actions { gap: 6px; }
+      .overlay.is-paused .primary-button { min-width: 112px; padding: 9px 12px; font-size: 10px; }
+      .overlay.is-paused .secondary-button { min-height: 36px; padding: 0 10px; font-size: 8px; }
+    }
     .eyebrow { color: var(--cyan); font-size: 9px; font-weight: 900; letter-spacing: .28em; }
     .overlay h1 { margin: 9px 0 7px; font-size: clamp(24px, 4vw, 35px); line-height: 1.05; letter-spacing: .09em; }
     .overlay p { max-width: 300px; margin: 0 auto 17px; color: #aac3d1; font-size: 12px; line-height: 1.65; }
@@ -190,6 +206,7 @@
       letter-spacing: .12em; cursor: pointer; transition: transform .15s, filter .15s;
     }
     .primary-button:hover { transform: translateY(-2px); filter: brightness(1.09); }
+    .primary-button:active, .secondary-button:active { transform: translateY(1px); filter: brightness(.96); }
     .overlay-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
     .secondary-button {
       min-height: 43px; padding: 0 17px; border: 1px solid var(--line); border-radius: 8px;
@@ -227,6 +244,7 @@
       background: linear-gradient(145deg, rgba(17, 47, 68, .9), rgba(9, 24, 39, .9));
       color: #b8efff; font-size: 22px; box-shadow: 0 5px 16px rgba(0,0,0,.2); touch-action: none;
       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      transition: transform .12s, background .15s, box-shadow .15s;
     }
     .control-button:active, .control-button.active { background: rgba(31, 118, 157, .7); transform: translateY(1px); }
     .jump-button { font-size: 11px; font-weight: 900; letter-spacing: .08em; touch-action: manipulation; }
@@ -320,6 +338,14 @@
       .mobile-controls { position: fixed; z-index: 4; left: 10px; right: 10px; bottom: 8px; justify-content: space-between; pointer-events: none; }
       .control-button { width: 76px; height: 64px; pointer-events: auto; }
       .footer { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+      }
     }
   </style>
 </head>
@@ -455,6 +481,9 @@
       var transitionLevel = document.getElementById("transitionLevel");
       var transitionLevelName = document.getElementById("transitionLevelName");
       var levelNumberNode = document.getElementById("levelNumber");
+      var levelNameNode = document.getElementById("levelName");
+      var levelProgressLabelNode = document.getElementById("levelProgressLabel");
+      var levelDistanceNode = document.getElementById("levelDistance");
       var shieldStatus = document.getElementById("shieldStatus");
       var shieldTimeNode = document.getElementById("shieldTime");
       var speedStatus = document.getElementById("speedStatus");
@@ -525,6 +554,8 @@
       var spawnTimer = 0;
       var elapsed = 0;
       var lastTime = 0;
+      var frameRequest = null;
+      var resizeFrame = null;
       var sfxEnabled = true;
       var musicEnabled = true;
       var audioMuted = false;
@@ -583,11 +614,23 @@
       function resize() {
         var rect = canvas.getBoundingClientRect();
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.round(rect.width * dpr));
-        canvas.height = Math.max(1, Math.round(rect.height * dpr));
-        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+        var pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+        var pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+          canvas.width = pixelWidth;
+          canvas.height = pixelHeight;
+          ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+        }
+        if (state === "paused") draw(pausedAt - pausedDuration);
       }
-      window.addEventListener("resize", resize);
+      function scheduleResize() {
+        if (resizeFrame !== null) return;
+        resizeFrame = window.requestAnimationFrame(function () {
+          resizeFrame = null;
+          resize();
+        });
+      }
+      window.addEventListener("resize", scheduleResize);
       resize();
 
       function audioContext() {
@@ -704,7 +747,7 @@
         fullscreenButton.setAttribute("aria-pressed", String(active));
         fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
         fullscreenButton.innerHTML = '<span class="sound-icon">⛶</span> ' + (active ? "EXIT FULLSCREEN" : "FULLSCREEN");
-        window.requestAnimationFrame(resize);
+        scheduleResize();
       }
 
       function toggleFullscreen() {
@@ -734,18 +777,22 @@
       document.addEventListener("webkitfullscreenchange", syncFullscreenButton);
 
       function formatScore(value) { return String(Math.floor(value)).padStart(5, "0"); }
+      function setTextIfChanged(node, value) {
+        if (node.textContent !== value) node.textContent = value;
+      }
       function updateHud() {
-        scoreNode.textContent = formatScore(score);
-        coinCountNode.textContent = String(coinCount);
-        bestNode.textContent = formatScore(best);
-        distanceNode.textContent = Math.floor(distance) + " m";
+        setTextIfChanged(scoreNode, formatScore(score));
+        setTextIfChanged(coinCountNode, String(coinCount));
+        setTextIfChanged(bestNode, formatScore(best));
+        setTextIfChanged(distanceNode, Math.floor(distance) + " m");
         var config = currentLevel();
-        document.getElementById("levelNumber").textContent = String(level).padStart(2, "0");
-        document.getElementById("levelName").textContent = config.name;
-        document.getElementById("levelProgressLabel").textContent = "LEVEL " + level + " / 5 PROGRESS";
-        document.getElementById("levelDistance").textContent = Math.floor(levelProgress) + " / " + config.target + " m";
-        meterFill.style.width = Math.min(100, levelProgress / config.target * 100) + "%";
-        tempNode.textContent = "−" + Math.max(142, 196 - Math.floor(elapsed * .18)) + "°C";
+        setTextIfChanged(levelNumberNode, String(level).padStart(2, "0"));
+        setTextIfChanged(levelNameNode, config.name);
+        setTextIfChanged(levelProgressLabelNode, "LEVEL " + level + " / 5 PROGRESS");
+        setTextIfChanged(levelDistanceNode, Math.floor(levelProgress) + " / " + config.target + " m");
+        var progressWidth = Math.floor(Math.min(100, levelProgress / config.target * 100)) + "%";
+        if (meterFill.style.width !== progressWidth) meterFill.style.width = progressWidth;
+        setTextIfChanged(tempNode, "−" + Math.max(142, 196 - Math.floor(elapsed * .18)) + "°C");
       }
 
       function updateHealthHud() {
@@ -829,6 +876,7 @@
         clearLevelTransition();
         resetRecordMessage();
         resetPowerups();
+        overlay.classList.remove("is-paused");
         runStartingBest = best;
         recordAnnounced = false;
         score = 0;
@@ -870,12 +918,14 @@
         startMusic();
         lastTime = performance.now();
         updateHud();
+        scheduleFrame();
       }
 
       function endGame() {
         clearHeldControls();
         clearLevelTransition();
         stopMusic();
+        overlay.classList.remove("is-paused");
         checkHighScore();
         state = "over";
         resetPowerups();
@@ -896,6 +946,7 @@
 
       function completeLevel() {
         stopMusic();
+        overlay.classList.remove("is-paused");
         checkHighScore();
         clearHeldControls();
         levelProgress = currentLevel().target;
@@ -937,6 +988,7 @@
         player.jumpEffectIsDouble = false;
         player.invuln = 1.2;
         state = "playing";
+        overlay.classList.remove("is-paused");
         startMusic();
         syncPauseButton();
         updateShieldStatus();
@@ -1005,6 +1057,7 @@
         document.getElementById("overlayCopy").textContent = "Your run is on hold. Resume when you're ready.";
         startButton.textContent = "RESUME RUN";
         document.getElementById("overlayFoot").textContent = "YOUR PROGRESS IS SAFE";
+        overlay.classList.add("is-paused");
         overlay.hidden = false;
       }
 
@@ -1022,7 +1075,9 @@
         levelNumberNode.style.animationPlayState = "running";
         startRecordMessageTimer();
         statusNode.textContent = pausedStatus;
+        overlay.classList.remove("is-paused");
         overlay.hidden = true;
+        scheduleFrame();
       }
 
       function returnToMainMenu() {
@@ -1033,6 +1088,7 @@
         resetRecordMessage();
         resetPowerups();
         state = "ready";
+        overlay.classList.remove("is-paused");
         pausedAt = 0;
         pausedDuration = 0;
         score = 0;
@@ -1067,6 +1123,7 @@
         finalScore.hidden = true;
         overlay.hidden = false;
         updateHud();
+        scheduleFrame();
       }
 
       function primaryAction() {
@@ -1755,9 +1812,9 @@
       }
 
       function frame(time) {
+        frameRequest = null;
         if (state === "paused") {
           draw(pausedAt - pausedDuration);
-          requestAnimationFrame(frame);
           return;
         }
         var dt = lastTime ? Math.min((time - lastTime) / 1000, .04) : 0;
@@ -1772,9 +1829,12 @@
           }
         }
         draw(time - pausedDuration);
-        requestAnimationFrame(frame);
+        scheduleFrame();
       }
-      requestAnimationFrame(frame);
+      function scheduleFrame() {
+        if (frameRequest === null) frameRequest = window.requestAnimationFrame(frame);
+      }
+      scheduleFrame();
 
       function setKey(key, down) {
         if (down && state !== "playing") return;
@@ -1799,11 +1859,13 @@
         tone(isDoubleJump ? 760 : 560, .14, "sine", .04, 1.4);
       }
       window.addEventListener("keydown", function (event) {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].indexOf(event.key) !== -1) event.preventDefault();
-        setKey(event.key, true);
+        var target = event.target;
+        var isInteractive = target instanceof Element && target.closest("button, input, select, textarea, a, [contenteditable='true']");
+        if (!isInteractive && ["ArrowLeft", "ArrowRight", "ArrowUp", " "].indexOf(event.key) !== -1) event.preventDefault();
+        if (!isInteractive) setKey(event.key, true);
         var isJumpKey = event.key === " " || event.key === "ArrowUp" || event.key.toLowerCase() === "w";
-        if (isJumpKey && state === "playing" && !event.repeat) jumpPlayer();
-        else if ((event.key === " " || event.key === "Enter") && state !== "playing" && event.target !== jumpButton) primaryAction();
+        if (!isInteractive && isJumpKey && state === "playing" && !event.repeat) jumpPlayer();
+        else if (!isInteractive && (event.key === " " || event.key === "Enter") && state !== "playing") primaryAction();
       });
       window.addEventListener("keyup", function (event) { setKey(event.key, false); });
       window.addEventListener("blur", clearHeldControls);
